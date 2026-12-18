@@ -38,13 +38,13 @@ const root=wrapper.Data.RootChunk
 root.phasePrefabs=[]
 const graph={$type:'questGraphDefinition',nodes:[]}
 root.graph=handle(graph)
-function cloneNode(template,id){
+function cloneNode(template,id,resolve=get){
   const {sockets,...props}=template
   const copy=JSON.parse(JSON.stringify(props,(_,v)=>{
-    if(v?.HandleId!==undefined || v?.HandleRefId!==undefined) return handle(get(v))
+    if(v?.HandleId!==undefined || v?.HandleRefId!==undefined) return handle(resolve(v))
     return v
   }))
-  const n={...copy,id,sockets:sockets.map(get).map(s=>handle({...s,connections:[]}))}
+  const n={...copy,id,sockets:sockets.map(resolve).map(s=>handle({...s,connections:[]}))}
   graph.nodes.push(handle(n))
   return n
 }
@@ -108,3 +108,48 @@ append(restart,'Out1','In1')
 connect(started,'False',restart,'In1')
 const encoded=JSON.parse(JSON.stringify(wrapper,(_,v)=>v?.target && Object.keys(v).length===1?encode(v):v))
 emit('afterfirestarter/restore.questphase',encoded)
+
+// Separate injection key: a save with Alpha 1 already applied must not
+// restart the quest or lose its existing phase instance.
+records.clear()
+graph.nodes=[]
+last=cloneNode(find(nodes,0),0)
+port='Out'
+const delay=cloneNode(find(security,14),1)
+delay.condition=handle({$type:'questTimeCondition',type:handle({
+  $type:'questRealtimeDelay_ConditionType',hours:0,minutes:0,seconds:5,miliseconds:0
+})})
+append(delay)
+guard(2,'aft_mq301_restored',true)
+guard(3,'mq301_active',true)
+for(const [i,name] of ['failed','done','finished','start','combat_fail_scenario','combat_security_off','disable_security'].entries()){
+  guard(4+i,'mq301_'+name)
+}
+guard(11,'aft_mq301_camp_check')
+set(12,'aft_mq301_camp_check',1)
+const fork=last
+const fireplace=load('work/raw/ep1/quest/minor_quests/mq301/phases/mq301_01_fireplace.questphase.json')
+const intro=get(find(nodes,33).phaseGraph).nodes.map(get)
+for(const [id,actor,spawnId,waitId] of [[20,'paco',6,14],[30,'babs',7,15]]){
+  const watch=cloneNode(find(fireplace.nodes,waitId),id,fireplace.get)
+  const character=watch.condition.target.type.target
+  assert.equal(character.objectRef.reference.$value,'#'+actor)
+  assert.equal(character.$type,'questCharacterSpawned_ConditionType')
+  const present=cloneNode(find(security,25),id+1)
+  present.condition=structuredClone(watch.condition)
+  connect(fork,'Out',present,'In')
+  const spawn=cloneNode(find(intro,spawnId),id+2)
+  const action=spawn.actions[0].type.target
+  assert.equal(action.reference.$value,'#'+actor)
+  assert.equal(action.entryName.$value,actor)
+  assert.equal(action.phaseName.$value,`mq301_${actor}_drinks`)
+  action.action='Reactivate'
+  connect(present,'False',spawn,'In')
+  connect(spawn,'Out',watch,'In')
+  last=watch
+  port='Out'
+  set(id+3,`aft_mq301_${actor}_seen`,1)
+  connect(present,'True',last,'In')
+}
+emit('afterfirestarter/camp.questphase',JSON.parse(JSON.stringify(wrapper,(_,v)=>
+  v?.target && Object.keys(v).length===1?encode(v):v)))

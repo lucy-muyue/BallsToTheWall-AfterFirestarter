@@ -57,5 +57,41 @@ for(const start of [0,1]){
   assert.equal(f.mq301_failed,0)
   assert.equal(simulate(f),'skip')
 }
-console.log('Archive round trip and recovery routes OK')
-for(const p of process.argv.slice(2)) console.log(p.split(/[\\/]/).at(-2),simulate(readFacts(p)))
+const camp=load('work/check/afterfirestarter/camp.questphase.json')
+function simulateCamp(facts,present=[]){
+  const pending=[0], actions=[]
+  while(pending.length){
+    const id=pending.shift()
+    const n=camp.nodes.find(n=>n.id===id)
+    let port='Out'
+    if(n.condition){
+      const condition=camp.get(n.condition), c=camp.get(condition.type)
+      if(condition.$type==='questFactsDBCondition') port=(facts[c.factName]??0)>=c.value?'True':'False'
+      else if(condition.$type==='questCharacterCondition'){
+        const actor=c.objectRef.reference.$value.slice(1)
+        if(n.$type==='questPauseConditionNodeDefinition') continue
+        port=present.includes(actor)?'True':'False'
+      }else assert.equal(c.$type,'questRealtimeDelay_ConditionType')
+    }
+    if(n.actions){
+      const op=camp.get(n.actions[0].type)
+      assert.equal(op.action,'Reactivate')
+      assert.equal(op.phaseName.$value,`mq301_${op.entryName.$value}_drinks`)
+      actions.push(op.entryName.$value)
+    }
+    for(const edge of camp.edges(n)) if(edge.startsWith(port+'>')) pending.push(+edge.split('>')[1].split(':')[0])
+  }
+  return actions.sort()
+}
+const active={aft_mq301_restored:1,mq301_active:1}
+assert.deepEqual(simulateCamp(active),['babs','paco'])
+assert.deepEqual(simulateCamp(active,['paco']),['babs'])
+assert.deepEqual(simulateCamp(active,['babs','paco']),[])
+for(const f of [{mq301_active:1},missed,{...active,mq301_start:1},{...active,mq301_done:1},{...active,aft_mq301_camp_check:1}]) assert.deepEqual(simulateCamp(f),[])
+console.log('Archive round trip, recovery and camp routes OK')
+for(const p of process.argv.slice(2)){
+  const facts=readFacts(p)
+  const result=simulate(facts)
+  if(result!=='skip') facts.mq301_active=1
+  console.log(p.split(/[\\/]/).at(-2),result,'camp (if absent):',simulateCamp(facts))
+}

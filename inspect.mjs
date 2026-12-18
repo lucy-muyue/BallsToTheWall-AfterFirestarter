@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const names = `mq301_failed_q304_done mq301_failed mq301_active mq301_start mq301_done mq301_finished mq301_combat_fail_scenario mq301_bebe_black_market mq301_disable_security mq301_combat_security_off q304_kurt_dead q304_kurt_spared q304_songbirds_path q304_done sts_ep1_tier_1 mq301_03_frame_jurij mq301_03_run_paco mq301_car_chase_done aft_mq301_restored`.split(' ')
+names.push('aft_mq301_camp_check','aft_mq301_paco_seen','aft_mq301_babs_seen')
 const hashes = new Map(names.map(name=>[Array.from(name).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261),name]))
 
 function decode(b,offset,size,length) {
