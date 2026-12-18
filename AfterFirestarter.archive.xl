@@ -1,0 +1,6 @@
+quest:
+  phases:
+    - path: afterfirestarter\restore.questphase
+      parent: ep1\quest\ep1.quest
+    - path: afterfirestarter\restore.questphase
+      parent: ep1\quest\ep1_standalone.quest
